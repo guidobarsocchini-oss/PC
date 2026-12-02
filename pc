@@ -267,8 +267,7 @@ Passo 'Controllo intelligente delle app: disattivato' {
     $ci = 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy'
     $prima = (Get-ItemProperty -Path $ci -Name 'VerifiedAndReputablePolicyState' -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
     Set-Reg $ci 'VerifiedAndReputablePolicyState' 0
-    $citool = "$env:SystemRoot\System32\CiTool.exe"
-    if (Test-Path $citool) { [void](Start-Exe $citool '-r') }    # ricarica i criteri senza aspettare il riavvio
+    # Niente CiTool.exe: a fine lavoro aspetta un INVIO e, lanciato nascosto, blocca lo script. Basta il riavvio.
     $dopo = (Get-ItemProperty -Path $ci -Name 'VerifiedAndReputablePolicyState').VerifiedAndReputablePolicyState
     if ($dopo -ne 0) { throw "valore rimasto a ${dopo}: Windows ha rifiutato la modifica" }
     Write-Host "  stato: $prima -> 0 (effettivo dopo il riavvio)"
