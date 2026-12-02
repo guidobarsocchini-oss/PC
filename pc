@@ -80,6 +80,14 @@ $AntivirusDaRimuovere = @(
     '^HP Security Update Service'    # per ultimo
 )
 
+# Programmi da installare con winget se mancano. Rileva = regex sul nome nei programmi installati.
+# Per trovare l'Id di un programma:  winget search nome
+$ProgrammiDaInstallare = @(
+    @{ Nome = '7-Zip';                Id = '7zip.7zip';                   Rileva = '^7-Zip' }
+    @{ Nome = 'Adobe Acrobat Reader'; Id = 'Adobe.Acrobat.Reader.64-bit'; Rileva = '^Adobe Acrobat' }
+    @{ Nome = 'Google Chrome';        Id = 'Google.Chrome';               Rileva = '^Google Chrome' }
+)
+
 # Tema da applicare: 'aero.theme' = Windows (chiaro), 'dark.theme' = Windows (scuro)
 $TemaWindows = 'aero.theme'
 
@@ -262,6 +270,29 @@ Passo 'Disinstallazione antivirus di prova e HP Wolf Security' {
     else { Write-Host '  Riavvia il PC prima di installare il tuo antivirus.' -ForegroundColor Yellow }
 }
 
+Passo 'Installazione programmi standard (7-Zip, Acrobat Reader, Chrome)' {
+    $winget = (Get-Command winget.exe -ErrorAction SilentlyContinue).Source
+    if (-not $winget) { $winget = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe" }
+    $falliti = @()
+    foreach ($prog in $ProgrammiDaInstallare) {
+        if (Get-VociDisinstallazione | Where-Object { $_.DisplayName -match $prog.Rileva }) {
+            Write-Host "  - $($prog.Nome): gia' installato"
+            continue
+        }
+        if (-not (Test-Path $winget)) {
+            throw 'winget non disponibile: aggiorna "Programma di installazione app" dal Microsoft Store e rilancia'
+        }
+        Write-Host "  - $($prog.Nome): installazione in corso..."
+        $arg = "install --id $($prog.Id) --exact --source winget --scope machine --silent --disable-interactivity --accept-package-agreements --accept-source-agreements"
+        $p = Start-Process -FilePath $winget -ArgumentList $arg -Wait -PassThru -NoNewWindow
+        if ($p.ExitCode -ne 0) {
+            Write-Warning "    winget ha restituito $($p.ExitCode)"
+            $falliti += $prog.Nome
+        }
+    }
+    if ($falliti) { throw "non installati: $($falliti -join ', ')" }
+}
+
 Passo 'Controllo intelligente delle app: disattivato' {
     # 0 = disattivato, 1 = attivato, 2 = valutazione
     $ci = 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy'
@@ -341,6 +372,34 @@ Passo 'Profilo energetico "HiPerf"' {
         if ((Start-Exe $pc "$modo $guid $usb 0") -ne 0) { Write-Warning "  sospensione selettiva USB ($modo) non applicata" }
     }
     [void](Start-Exe $pc "/setactive $guid")    # riapplica il profilo con i nuovi valori
+}
+
+Passo 'Chrome come browser predefinito' {
+    $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe" |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $chrome) { throw 'Chrome non e'' installato' }
+
+    # Nuovi utenti: associazioni predefinite di sistema, applicate al primo accesso di ogni nuovo account
+    $xml = "$logDir\DefaultAssociations.xml"
+    @'
+<?xml version="1.0" encoding="UTF-8"?>
+<DefaultAssociations>
+  <Association Identifier=".htm"  ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+  <Association Identifier=".html" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+  <Association Identifier="http"  ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+  <Association Identifier="https" ProgId="ChromeHTML" ApplicationName="Google Chrome" />
+</DefaultAssociations>
+'@ | Set-Content -Path $xml -Encoding UTF8
+    $rc = Start-Exe "$env:SystemRoot\System32\dism.exe" "/Online /Import-DefaultAppAssociations:`"$xml`""
+    if ($rc -ne 0) { Write-Warning "  dism ha restituito ${rc}: predefinito per i nuovi utenti non impostato" }
+
+    # Utente corrente: Windows non permette di cambiarlo da script, apro la pagina dove basta un clic
+    $attuale = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId
+    if ($attuale -eq 'ChromeHTML') { Write-Host '  utente corrente: Chrome e'' gia'' predefinito' }
+    else {
+        Write-Host '  >> utente corrente: nella finestra Impostazioni clicca "Imposta predefinito"' -ForegroundColor Yellow
+        Start-Process 'ms-settings:defaultapps?registeredAppMachine=Google%20Chrome'
+    }
 }
 
 # ---- esempi pronti, disattivati: metti $true per usarli ----
