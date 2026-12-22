@@ -184,6 +184,22 @@ Passo 'Start: niente consigli/suggerimenti, niente app sponsorizzate' {
     Set-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent' 'DisableWindowsConsumerFeatures' 1
 }
 
+Passo 'Icone sul desktop: Questo PC, Rete, File utente, Pannello di controllo, Cestino' {
+    $icone = [ordered]@{
+        'Questo PC'             = '{20D04FE0-3AEA-1069-A2D8-08002B30309D}'
+        'Rete'                  = '{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}'
+        'File dell''utente'     = '{59031a47-3f72-44a7-89c5-5595fe6b30ee}'
+        'Pannello di controllo' = '{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}'
+        'Cestino'               = '{645FF040-5081-101B-9F08-00AA002F954E}'
+    }
+    # 0 = icona visibile. Le due chiavi coprono menu Start nuovo e classico.
+    foreach ($chiave in 'NewStartPanel', 'ClassicStartMenu') {
+        foreach ($clsid in $icone.Values) {
+            Set-UserReg "Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\$chiave" $clsid 0
+        }
+    }
+}
+
 Passo 'Rimozione app preinstallate (Store/Appx)' {
     $installate  = Get-AppxPackage -AllUsers | Sort-Object PackageFullName -Unique
     $provisioned = Get-AppxProvisionedPackage -Online
